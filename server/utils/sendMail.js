@@ -1,21 +1,10 @@
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 
-let transporter = null;
+let client = null;
 
-const getTransporter = () => {
-  if (transporter) return transporter;
-
-  transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 465),
-    secure: String(process.env.SMTP_SECURE || 'true') === 'true',
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
-
-  return transporter;
+const getClient = () => {
+  if (!client) client = new Resend(process.env.RESEND_API_KEY);
+  return client;
 };
 
 const esc = (v = '') =>
@@ -79,27 +68,36 @@ const buildAutoReplyHtml = (d) => `
 </div>`;
 
 const sendEnquiryMails = async (doc) => {
-  const tx = getTransporter();
-  const from = process.env.MAIL_FROM || process.env.SMTP_USER;
+  const resend = getClient();
+  const from = process.env.MAIL_FROM;
+  const to = (process.env.MAIL_TO || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-  await tx.sendMail({
+  const notify = await resend.emails.send({
     from,
-    to: process.env.MAIL_TO,
+    to,
     replyTo: doc.email,
     subject: `New Enquiry — ${doc.name} (${doc.service})`,
     html: buildNotificationHtml(doc),
     text: `New enquiry\n\nName: ${doc.name}\nEmail: ${doc.email}\nPhone: ${doc.phone}\nCity: ${doc.city}\nService: ${doc.service}\nMessage: ${doc.message}`,
   });
 
-  if (String(process.env.SEND_AUTOREPLY || 'true') === 'true') {
+  if (notify.error) {
+    throw new Error(notify.error.message || JSON.stringify(notify.error));
+  }
+
+  if (String(process.env.SEND_AUTOREPLY || 'false') === 'true') {
     try {
-      await tx.sendMail({
+      const ack = await resend.emails.send({
         from,
         to: doc.email,
         subject: 'We received your enquiry — Green Recycle Mission',
         html: buildAutoReplyHtml(doc),
         text: `Hi ${doc.name},\n\nThank you for contacting Green Recycle Mission. We have received your enquiry and will get back to you shortly.\n\nTeam Green Recycle Mission`,
       });
+      if (ack.error) console.warn('⚠️  Auto-reply failed:', ack.error.message);
     } catch (e) {
       console.warn('⚠️  Auto-reply failed:', e.message);
     }
@@ -107,12 +105,15 @@ const sendEnquiryMails = async (doc) => {
 };
 
 const verifyMailer = async () => {
-  try {
-    await getTransporter().verify();
-    console.log('✅ SMTP ready');
-  } catch (e) {
-    console.warn('⚠️  SMTP not ready:', e.message);
+  if (!process.env.RESEND_API_KEY) {
+    console.warn('⚠️  RESEND_API_KEY is missing — enquiry mail will fail');
+    return;
   }
+  if (!process.env.MAIL_FROM || !process.env.MAIL_TO) {
+    console.warn('⚠️  MAIL_FROM or MAIL_TO is missing — enquiry mail will fail');
+    return;
+  }
+  console.log('✅ Resend configured (sends over HTTPS, no SMTP ports needed)');
 };
 
 module.exports = { sendEnquiryMails, verifyMailer };
