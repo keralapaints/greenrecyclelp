@@ -37,11 +37,11 @@ export default function Footer() {
             <div className="footer__contact">
               <div className="fc">
                 <span className="fc__icon"><Phone /></span>
-                <span><a href="tel:+919000000000">+91 90000 00000</a></span>
+                <span><a href="tel:+918301805187">+91 8301805187</a></span>
               </div>
               <div className="fc">
                 <span className="fc__icon"><Mail /></span>
-                <span><a href="mailto:info@greenrecyclemission.com">info@greenrecyclemission.com</a></span>
+                <span><a href="mailto:greenrecyclemission@gmail.com">greenrecyclemission@gmail.com</a></span>
               </div>
               <div className="fc">
                 <span className="fc__icon"><Pin /></span>
@@ -63,3 +63,4 @@ export default function Footer() {
     </footer>
   );
 }
+ 
